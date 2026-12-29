@@ -42,10 +42,13 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/bin/apk' '*/staging_dir/host/lib/*'
           APK_TOOL="$(find "$RUNNER_TEMP/openwrt-sdk" -type f -path '*/staging_dir/host/bin/apk' -print -quit)"
           test -x "$APK_TOOL"
-          echo "OPENWRT_APK_TOOL=$APK_TOOL" >> "$GITHUB_ENV"
           HOST_LIB="$(dirname "$(dirname "$APK_TOOL")")/lib"
-          echo "LD_LIBRARY_PATH=$HOST_LIB" >> "$GITHUB_ENV"
-          "$APK_TOOL" --version
+          HOST_LD="$(find "$HOST_LIB" -maxdepth 1 -name 'ld-musl-x86_64.so.1' -print -quit)"
+          test -x "$HOST_LD"
+          echo "OPENWRT_APK_TOOL=$APK_TOOL" >> "$GITHUB_ENV"
+          echo "OPENWRT_APK_LOADER=$HOST_LD" >> "$GITHUB_ENV"
+          echo "OPENWRT_APK_LIB=$HOST_LIB" >> "$GITHUB_ENV"
+          "$HOST_LD" --library-path "$HOST_LIB" "$APK_TOOL" --version
 
       - name: Download original ImmortalWrt packages and create signed ADB index
         env:
@@ -67,13 +70,13 @@ jobs:
           # OpenWrt's apk-tools 3 uses --sign (not Alpine apk-tools 2's CLI).
           # The index uses deflate by default, compatible with OpenWrt 25.12.
           # The original upstream APK files remain byte-for-byte unchanged.
-          "$OPENWRT_APK_TOOL" mkndx \
+          "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_TOOL" mkndx \
             --allow-untrusted \
-            --sign "$RUNNER_TEMP/apk-signing-key.pem" \
+            --sign-key "$RUNNER_TEMP/apk-signing-key.pem" \
             --output packages.adb \
             ./*.apk
 
-          "$OPENWRT_APK_TOOL" adbdump packages.adb
+          "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_TOOL" adbdump packages.adb
           test "$(head -c 4 packages.adb)" = "ADBd"
           rm -f "$RUNNER_TEMP/apk-signing-key.pem"
 
