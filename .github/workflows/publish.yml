@@ -34,8 +34,8 @@ jobs:
           set -eux
           sudo apt-get update
           sudo apt-get install -y zstd
-          SDK_URL="https://downloads.openwrt.org/releases/25.12.7/targets/qualcommax/ipq807x/openwrt-sdk-25.12.7-qualcommax-ipq807x_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
-          SDK_SHA256="9f59f229134edd10521078efe3ea4499d47e773a9cf65e752a1a4f495c334850"
+          SDK_URL="https://downloads.openwrt.org/releases/25.12.6/targets/qualcommax/ipq807x/openwrt-sdk-25.12.6-qualcommax-ipq807x_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
+          SDK_SHA256="4ce05fafa54286032e3e2de80806256965812507b6abdf7c7e7a615bdf5dc94f"
           curl -fL --retry 3 "$SDK_URL" -o "$RUNNER_TEMP/openwrt-sdk.tar.zst"
           echo "$SDK_SHA256  $RUNNER_TEMP/openwrt-sdk.tar.zst" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
