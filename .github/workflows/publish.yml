@@ -29,23 +29,25 @@ jobs:
           test -n "$APK_PRIVATE_KEY" || { echo "::error::Missing APK_PRIVATE_KEY repository secret"; exit 1; }
           test -n "$APK_PUBLIC_KEY" || { echo "::error::Missing APK_PUBLIC_KEY repository secret"; exit 1; }
 
-      - name: Download OpenWrt SDK host APK tool
+      - name: Download OpenWrt 25.12.7 SDK and extract host apk
         run: |
           set -eux
           sudo apt-get update
           sudo apt-get install -y zstd
           SDK_URL="https://downloads.openwrt.org/releases/25.12.7/targets/qualcommax/ipq807x/openwrt-sdk-25.12.7-qualcommax-ipq807x_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
+          SDK_SHA256="9f59f229134edd10521078efe3ea4499d47e773a9cf65e752a1a4f495c334850"
           curl -fL --retry 3 "$SDK_URL" -o "$RUNNER_TEMP/openwrt-sdk.tar.zst"
+          echo "$SDK_SHA256  $RUNNER_TEMP/openwrt-sdk.tar.zst" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
-          tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/*'
+          tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/bin/apk' '*/staging_dir/host/lib/*'
           APK_TOOL="$(find "$RUNNER_TEMP/openwrt-sdk" -type f -path '*/staging_dir/host/bin/apk' -print -quit)"
           test -x "$APK_TOOL"
           echo "OPENWRT_APK_TOOL=$APK_TOOL" >> "$GITHUB_ENV"
           HOST_LIB="$(dirname "$(dirname "$APK_TOOL")")/lib"
-          echo "LD_LIBRARY_PATH=$HOST_LIB:$HOST_LIB64:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$HOST_LIB" >> "$GITHUB_ENV"
           "$APK_TOOL" --version
 
-      - name: Download original ImmortalWrt packages and create signed index
+      - name: Download original ImmortalWrt packages and create signed ADB index
         env:
           APK_PRIVATE_KEY: ${{ secrets.APK_PRIVATE_KEY }}
           APK_PUBLIC_KEY: ${{ secrets.APK_PUBLIC_KEY }}
@@ -62,9 +64,9 @@ jobs:
           curl -fL --retry 3 "$base/luci/luci-app-ddns-go-26.298.29275~c84adb9.apk" -o luci-app-ddns-go-26.298.29275~c84adb9.apk
           curl -fL --retry 3 "$base/luci/luci-i18n-ddns-go-zh-cn-26.298.29275~c84adb9.apk" -o luci-i18n-ddns-go-zh-cn-26.298.29275~c84adb9.apk
 
-          # OpenWrt 25.12 uses apk-tools 3.x. Keep upstream APK bytes intact;
-          # --allow-untrusted accepts ImmortalWrt package signatures, while
-          # --sign signs only this repository's packages.adb index.
+          # OpenWrt's apk-tools 3 uses --sign (not Alpine apk-tools 2's CLI).
+          # The index uses deflate by default, compatible with OpenWrt 25.12.
+          # The original upstream APK files remain byte-for-byte unchanged.
           "$OPENWRT_APK_TOOL" mkndx \
             --allow-untrusted \
             --sign "$RUNNER_TEMP/apk-signing-key.pem" \
