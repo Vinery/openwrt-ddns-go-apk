@@ -9,11 +9,11 @@ on:
       - ".github/workflows/publish.yml"
   workflow_dispatch:
   schedule:
-    # Check upstream package feeds daily at 03:17 UTC (11:17 Singapore time).
+    # Check upstream package feeds daily at 03:17 UTC (11:17 Singapore/China time).
     - cron: "17 3 * * *"
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -36,11 +36,62 @@ jobs:
           test -n "$APK_PRIVATE_KEY" || { echo "::error::Missing APK_PRIVATE_KEY repository secret"; exit 1; }
           test -n "$APK_PUBLIC_KEY" || { echo "::error::Missing APK_PUBLIC_KEY repository secret"; exit 1; }
 
+      - name: Detect current package versions from ImmortalWrt feeds
+        id: versions
+        env:
+          FEED_BASE: https://downloads.immortalwrt.org/releases/packages-25.12/aarch64_cortex-a53
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y jq
+          curl -fLsS --retry 3 "$FEED_BASE/packages/index.json" -o "$RUNNER_TEMP/packages-index.json"
+          curl -fLsS --retry 3 "$FEED_BASE/luci/index.json" -o "$RUNNER_TEMP/luci-index.json"
+
+          DDNS_GO_VERSION="$(jq -er '.packages["ddns-go"]' "$RUNNER_TEMP/packages-index.json")"
+          LUCI_APP_VERSION="$(jq -er '.packages["luci-app-ddns-go"]' "$RUNNER_TEMP/luci-index.json")"
+          LUCI_I18N_VERSION="$(jq -er '.packages["luci-i18n-ddns-go-zh-cn"]' "$RUNNER_TEMP/luci-index.json")"
+
+          for version in "$DDNS_GO_VERSION" "$LUCI_APP_VERSION" "$LUCI_I18N_VERSION"; do
+            case "$version" in
+              ""|*[!A-Za-z0-9._+~:-]*)
+                echo "::error::Unexpected package version format: $version"
+                exit 1
+                ;;
+            esac
+          done
+
+          # Git refs cannot contain ~, +, or :. Normalize these characters for the release tag.
+          TAG_DDNS="${DDNS_GO_VERSION//[~+:]/-}"
+          TAG_LUCI="${LUCI_APP_VERSION//[~+:]/-}"
+          TAG_I18N="${LUCI_I18N_VERSION//[~+:]/-}"
+          VERSION_TAG="ddns-go-${TAG_DDNS}--luci-${TAG_LUCI}--zh-${TAG_I18N}"
+
+          echo "ddns_go_version=$DDNS_GO_VERSION" >> "$GITHUB_OUTPUT"
+          echo "luci_app_version=$LUCI_APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "luci_i18n_version=$LUCI_I18N_VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_tag=$VERSION_TAG" >> "$GITHUB_OUTPUT"
+
+          echo "Detected upstream versions:"
+          echo "ddns-go: $DDNS_GO_VERSION"
+          echo "luci-app-ddns-go: $LUCI_APP_VERSION"
+          echo "luci-i18n-ddns-go-zh-cn: $LUCI_I18N_VERSION"
+          echo "Release tag: $VERSION_TAG"
+
+          if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "These exact package versions have already been published; nothing to do."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "New package version set detected; build and publish."
+          fi
+
       - name: Download OpenWrt 25.12.6 SDK and extract host apk
+        if: steps.versions.outputs.publish == 'true'
         run: |
           set -euxo pipefail
           sudo apt-get update
-          sudo apt-get install -y zstd jq
+          sudo apt-get install -y zstd
           SDK_DIR="https://downloads.openwrt.org/releases/25.12.6/targets/qualcommax/ipq807x"
           SDK_FILE="openwrt-sdk-25.12.6-qualcommax-ipq807x_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
           curl -fL --retry 3 "$SDK_DIR/$SDK_FILE" -o "$RUNNER_TEMP/$SDK_FILE"
@@ -58,48 +109,21 @@ jobs:
           echo "OPENWRT_APK_LIB=$HOST_LIB" >> "$GITHUB_ENV"
           "$HOST_LD" --library-path "$HOST_LIB" "$APK_BIN" --version
 
-      - name: Detect current package versions from ImmortalWrt feeds
-        id: versions
-        env:
-          FEED_BASE: https://downloads.immortalwrt.org/releases/packages-25.12/aarch64_cortex-a53
-        run: |
-          set -euo pipefail
-          curl -fLsS --retry 3 "$FEED_BASE/packages/index.json" -o "$RUNNER_TEMP/packages-index.json"
-          curl -fLsS --retry 3 "$FEED_BASE/luci/index.json" -o "$RUNNER_TEMP/luci-index.json"
-
-          DDNS_GO_VERSION="$(jq -er '.packages["ddns-go"]' "$RUNNER_TEMP/packages-index.json")"
-          LUCI_APP_VERSION="$(jq -er '.packages["luci-app-ddns-go"]' "$RUNNER_TEMP/luci-index.json")"
-          LUCI_I18N_VERSION="$(jq -er '.packages["luci-i18n-ddns-go-zh-cn"]' "$RUNNER_TEMP/luci-index.json")"
-
-          for version in "$DDNS_GO_VERSION" "$LUCI_APP_VERSION" "$LUCI_I18N_VERSION"; do
-            case "$version" in
-              ""|*[!A-Za-z0-9._+~:-]*)
-                echo "::error::Unexpected package version format: $version"
-                exit 1
-                ;;
-            esac
-          done
-
-          echo "DDNS_GO_VERSION=$DDNS_GO_VERSION" >> "$GITHUB_ENV"
-          echo "LUCI_APP_VERSION=$LUCI_APP_VERSION" >> "$GITHUB_ENV"
-          echo "LUCI_I18N_VERSION=$LUCI_I18N_VERSION" >> "$GITHUB_ENV"
-
-          echo "Detected upstream package versions:"
-          echo "ddns-go: $DDNS_GO_VERSION"
-          echo "luci-app-ddns-go: $LUCI_APP_VERSION"
-          echo "luci-i18n-ddns-go-zh-cn: $LUCI_I18N_VERSION"
-
       - name: Download upstream packages and create signed ADB index
+        if: steps.versions.outputs.publish == 'true'
         env:
           APK_PRIVATE_KEY: ${{ secrets.APK_PRIVATE_KEY }}
           APK_PUBLIC_KEY: ${{ secrets.APK_PUBLIC_KEY }}
           FEED_BASE: https://downloads.immortalwrt.org/releases/packages-25.12/aarch64_cortex-a53
+          DDNS_GO_VERSION: ${{ steps.versions.outputs.ddns_go_version }}
+          LUCI_APP_VERSION: ${{ steps.versions.outputs.luci_app_version }}
+          LUCI_I18N_VERSION: ${{ steps.versions.outputs.luci_i18n_version }}
         run: |
           set -euo pipefail
           mkdir -p site/packages
-          printf '%s\n' "$APK_PRIVATE_KEY" > "$RUNNER_TEMP/apk-signing-key.pem"
+          printf '%s\\n' "$APK_PRIVATE_KEY" > "$RUNNER_TEMP/apk-signing-key.pem"
           chmod 600 "$RUNNER_TEMP/apk-signing-key.pem"
-          printf '%s\n' "$APK_PUBLIC_KEY" > site/public-key.pem
+          printf '%s\\n' "$APK_PUBLIC_KEY" > site/public-key.pem
           openssl pkey -in "$RUNNER_TEMP/apk-signing-key.pem" -pubout -out "$RUNNER_TEMP/derived-public.pem"
           diff -u "$RUNNER_TEMP/derived-public.pem" site/public-key.pem
 
@@ -108,8 +132,6 @@ jobs:
           curl -fL --retry 3 "$FEED_BASE/luci/luci-app-ddns-go-$LUCI_APP_VERSION.apk" -o "luci-app-ddns-go-$LUCI_APP_VERSION.apk"
           curl -fL --retry 3 "$FEED_BASE/luci/luci-i18n-ddns-go-zh-cn-$LUCI_I18N_VERSION.apk" -o "luci-i18n-ddns-go-zh-cn-$LUCI_I18N_VERSION.apk"
 
-          # Sign only the repository index. Original upstream APK payloads stay unchanged.
-          # Use apk-tools 3 from the OpenWrt SDK; its ADB output uses deflate.
           "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_BIN" mkndx \
             --allow-untrusted \
             --sign-key "$RUNNER_TEMP/apk-signing-key.pem" \
@@ -124,11 +146,67 @@ jobs:
           grep -q 'name: luci-i18n-ddns-go-zh-cn' "$RUNNER_TEMP/index-dump.txt"
           rm -f "$RUNNER_TEMP/apk-signing-key.pem"
 
+          cd ../..
+          cat > site/versions.json <<EOF
+          {
+            "product": "ddns-go for openwrt",
+            "target": "OpenWrt 25.12",
+            "architecture": "aarch64_cortex-a53",
+            "packages": {
+              "ddns-go": "$DDNS_GO_VERSION",
+              "luci-app-ddns-go": "$LUCI_APP_VERSION",
+              "luci-i18n-ddns-go-zh-cn": "$LUCI_I18N_VERSION"
+            }
+          }
+          EOF
+
       - name: Upload Pages artifact
+        if: steps.versions.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
       - name: Deploy to GitHub Pages
+        if: steps.versions.outputs.publish == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Create GitHub Release and attach APK files
+        if: steps.versions.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DDNS_GO_VERSION: ${{ steps.versions.outputs.ddns_go_version }}
+          LUCI_APP_VERSION: ${{ steps.versions.outputs.luci_app_version }}
+          LUCI_I18N_VERSION: ${{ steps.versions.outputs.luci_i18n_version }}
+          VERSION_TAG: ${{ steps.versions.outputs.version_tag }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          # ddns-go for openwrt
+
+          Automatically published from the ImmortalWrt 25.12 package feed.
+
+          ## Package versions
+
+          | Package | Version |
+          |---|---|
+          | ddns-go | $DDNS_GO_VERSION |
+          | luci-app-ddns-go | $LUCI_APP_VERSION |
+          | luci-i18n-ddns-go-zh-cn | $LUCI_I18N_VERSION |
+
+          **Target:** OpenWrt 25.12  
+          **Architecture:** aarch64_cortex-a53
+
+          ## Install
+
+          Add the repository signing key and feed URL on the router, then run `apk update` and `apk add ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn`.
+
+          Repository index: https://vinery.github.io/openwrt-ddns-go-apk/packages/packages.adb  
+          Public key: https://vinery.github.io/openwrt-ddns-go-apk/public-key.pem
+
+          The APK files are original upstream packages. Only the ADB repository index is signed with this repository's key.
+          EOF
+
+          gh release create "$VERSION_TAG" site/packages/*.apk \
+            --title "ddns-go for openwrt $DDNS_GO_VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
