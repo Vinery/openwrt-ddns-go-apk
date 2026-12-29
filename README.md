@@ -30,7 +30,7 @@ mkdir -p /etc/apk/keys /etc/apk/repositories.d
 wget -O /etc/apk/keys/vinery-ddns-go-repo.pem \
   https://vinery.github.io/openwrt-ddns-go-apk/public-key.pem
 
-printf '%s\\n' \
+printf '%s\n' \
   'https://vinery.github.io/openwrt-ddns-go-apk/packages/packages.adb' \
   > /etc/apk/repositories.d/vinery-ddns-go.list
 
