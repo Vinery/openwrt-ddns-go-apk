@@ -89,6 +89,46 @@ jobs:
           grep -q 'name: luci-i18n-ddns-go-zh-cn' "$RUNNER_TEMP/index-dump.txt"
           rm -f "$RUNNER_TEMP/apk-signing-key.pem"
 
+      - name: Create feed landing page
+        run: |
+          cat > site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="zh-CN">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>ddns-go OpenWrt APK 软件源</title>
+            <style>
+              body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:760px;margin:48px auto;padding:0 20px;line-height:1.7;color:#222}
+              code{background:#f2f2f2;padding:3px 6px;border-radius:4px;overflow-wrap:anywhere}
+              li{margin:8px 0} h1{line-height:1.3} .muted{color:#666}
+            </style>
+          </head>
+          <body>
+            <h1>ddns-go OpenWrt APK 软件源</h1>
+            <p>适用于 OpenWrt 25.12，架构：<code>aarch64_cortex-a53</code>。</p>
+            <h2>软件包</h2>
+            <ul>
+              <li><a href="packages/packages.adb">APK 仓库索引（packages.adb）</a></li>
+              <li><a href="packages/ddns-go-6.17.0-r1.apk">ddns-go</a></li>
+              <li><a href="packages/luci-app-ddns-go-26.298.29275~c84adb9.apk">luci-app-ddns-go</a></li>
+              <li><a href="packages/luci-i18n-ddns-go-zh-cn-26.298.29275~c84adb9.apk">luci-i18n-ddns-go-zh-cn</a></li>
+              <li><a href="public-key.pem">软件源公钥</a></li>
+            </ul>
+            <h2>OpenWrt 安装命令</h2>
+            <pre><code>mkdir -p /etc/apk/keys /etc/apk/repositories.d
+wget -O /etc/apk/keys/vinery-ddns-go.pub \\
+  https://vinery.github.io/openwrt-ddns-go-apk/public-key.pem
+echo 'https://vinery.github.io/openwrt-ddns-go-apk/packages/packages.adb' \\
+  >> /etc/apk/repositories.d/customfeeds.list
+apk update
+apk add ddns-go luci-app-ddns-go luci-i18n-ddns-go-zh-cn</code></pre>
+            <p class="muted">APK 文件来自 ImmortalWrt 官方软件仓库，未重新编译或修改；本软件源仅对仓库索引进行签名。</p>
+          </body>
+          </html>
+          HTML
+          test -s site/index.html
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
