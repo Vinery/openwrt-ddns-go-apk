@@ -29,7 +29,7 @@ jobs:
           test -n "$APK_PRIVATE_KEY" || { echo "::error::Missing APK_PRIVATE_KEY repository secret"; exit 1; }
           test -n "$APK_PUBLIC_KEY" || { echo "::error::Missing APK_PUBLIC_KEY repository secret"; exit 1; }
 
-      - name: Download original ImmortalWrt packages and sign
+      - name: Download original ImmortalWrt packages and create signed index
         env:
           APK_PRIVATE_KEY: ${{ secrets.APK_PRIVATE_KEY }}
           APK_PUBLIC_KEY: ${{ secrets.APK_PUBLIC_KEY }}
@@ -37,6 +37,7 @@ jobs:
           set -eu
           mkdir -p site/packages
           printf '%s\n' "$APK_PRIVATE_KEY" > "$RUNNER_TEMP/apk-signing-key.pem"
+          chmod 600 "$RUNNER_TEMP/apk-signing-key.pem"
           printf '%s\n' "$APK_PUBLIC_KEY" > site/public-key.pem
 
           docker run --rm \
@@ -44,15 +45,25 @@ jobs:
             -v "$RUNNER_TEMP/apk-signing-key.pem:/run/apk-signing-key.pem:ro" \
             -w /work \
             alpine:3.22 sh -euxc '
-              apk add --no-cache apk-tools curl ca-certificates
+              apk add --no-cache apk-tools curl ca-certificates openssl
+              apk --version
+
               base="https://downloads.immortalwrt.org/releases/packages-25.12/aarch64_cortex-a53"
               cd site/packages
+
               curl -fL --retry 3 "$base/packages/ddns-go-6.17.0-r1.apk" -o ddns-go-6.17.0-r1.apk
               curl -fL --retry 3 "$base/luci/luci-app-ddns-go-26.298.29275~c84adb9.apk" -o luci-app-ddns-go-26.298.29275~c84adb9.apk
               curl -fL --retry 3 "$base/luci/luci-i18n-ddns-go-zh-cn-26.298.29275~c84adb9.apk" -o luci-i18n-ddns-go-zh-cn-26.298.29275~c84adb9.apk
 
-              apk adbsign --allow-untrusted --sign-key /run/apk-signing-key.pem ./*.apk
-              apk mkndx --allow-untrusted --sign-key /run/apk-signing-key.pem --output packages.adb ./*.apk
+              # Preserve upstream APK bytes: sign the repository index only.
+              apk mkndx --allow-untrusted \
+                --sign-key /run/apk-signing-key.pem \
+                --compression deflate \
+                --output packages.adb ./*.apk
+
+              mkdir -p /tmp/apk-keys
+              cp ../public-key.pem /tmp/apk-keys/vinery-repo.pub
+              apk --keys-dir /tmp/apk-keys verify packages.adb
               apk adbdump packages.adb
             '
           rm -f "$RUNNER_TEMP/apk-signing-key.pem"
