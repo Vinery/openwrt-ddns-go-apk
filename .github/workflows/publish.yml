@@ -43,7 +43,7 @@ jobs:
           curl -fL --retry 3 "$SDK_DIR/sha256sums" -o "$RUNNER_TEMP/sha256sums"
           grep -F " *$SDK_FILE" "$RUNNER_TEMP/sha256sums" | (cd "$RUNNER_TEMP" && sha256sum -c -)
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
-          tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/bin/.apk.bin' '*/staging_dir/host/lib/*'
+          tar --zstd -xf "$RUNNER_TEMP/$SDK_FILE" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/bin/.apk.bin' '*/staging_dir/host/lib/*'
           APK_BIN="$(find "$RUNNER_TEMP/openwrt-sdk" -type f -path '*/staging_dir/host/bin/.apk.bin' -print -quit)"
           test -x "$APK_BIN"
           HOST_LIB="$(dirname "$(dirname "$APK_BIN")")/lib"
