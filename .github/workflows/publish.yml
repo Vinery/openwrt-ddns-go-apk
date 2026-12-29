@@ -1,5 +1,8 @@
 name: Build and publish ddns-go APK feed
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 on:
   workflow_dispatch:
   schedule:
