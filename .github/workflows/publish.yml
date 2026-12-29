@@ -121,9 +121,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p site/packages
-          printf '%s\\n' "$APK_PRIVATE_KEY" > "$RUNNER_TEMP/apk-signing-key.pem"
+          printf '%s\n' "$APK_PRIVATE_KEY" > "$RUNNER_TEMP/apk-signing-key.pem"
           chmod 600 "$RUNNER_TEMP/apk-signing-key.pem"
-          printf '%s\\n' "$APK_PUBLIC_KEY" > site/public-key.pem
+          printf '%s\n' "$APK_PUBLIC_KEY" > site/public-key.pem
           openssl pkey -in "$RUNNER_TEMP/apk-signing-key.pem" -pubout -out "$RUNNER_TEMP/derived-public.pem"
           diff -u "$RUNNER_TEMP/derived-public.pem" site/public-key.pem
 
