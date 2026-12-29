@@ -67,17 +67,20 @@ jobs:
           curl -fL --retry 3 "$base/luci/luci-app-ddns-go-26.298.29275~c84adb9.apk" -o luci-app-ddns-go-26.298.29275~c84adb9.apk
           curl -fL --retry 3 "$base/luci/luci-i18n-ddns-go-zh-cn-26.298.29275~c84adb9.apk" -o luci-i18n-ddns-go-zh-cn-26.298.29275~c84adb9.apk
 
-          # OpenWrt apk-tools 3 uses --sign-key for ADB index signing.
-          # The index uses deflate by default, compatible with OpenWrt 25.12.
-          # The original upstream APK files remain byte-for-byte unchanged.
+          # Sign only the repository index. Original upstream APK payloads stay unchanged.
+          # Use apk-tools 3 from the OpenWrt SDK; its ADB output uses deflate.
           "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_BIN" mkndx \
             --allow-untrusted \
             --sign-key "$RUNNER_TEMP/apk-signing-key.pem" \
             --output packages.adb \
             ./*.apk
 
-          "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_BIN" adbdump packages.adb
+          "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_BIN" adbdump packages.adb | tee "$RUNNER_TEMP/index-dump.txt"
           test "$(head -c 4 packages.adb)" = "ADBd"
+          grep -q '^# sig ' "$RUNNER_TEMP/index-dump.txt"
+          grep -q 'name: ddns-go' "$RUNNER_TEMP/index-dump.txt"
+          grep -q 'name: luci-app-ddns-go' "$RUNNER_TEMP/index-dump.txt"
+          grep -q 'name: luci-i18n-ddns-go-zh-cn' "$RUNNER_TEMP/index-dump.txt"
           rm -f "$RUNNER_TEMP/apk-signing-key.pem"
 
       - name: Upload Pages artifact
