@@ -35,7 +35,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zstd
           SDK_URL="https://downloads.openwrt.org/releases/25.12.6/targets/qualcommax/ipq807x/openwrt-sdk-25.12.6-qualcommax-ipq807x_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
-          curl -fL --retry 3 "$SDK_URL" -o "$RUNNER_TEMP/openwrt-sdk.tar.zst"
+          SDK_SHA256="4ce05fafa54286032e3e2de80806256965812507b6abdf7c7e7a615bdf5dc94f"\n          curl -fL --retry 3 "$SDK_URL" -o "$RUNNER_TEMP/openwrt-sdk.tar.zst"\n          echo "$SDK_SHA256  $RUNNER_TEMP/openwrt-sdk.tar.zst" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
           tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/bin/.apk.bin' '*/staging_dir/host/lib/*'
           APK_BIN="$(find "$RUNNER_TEMP/openwrt-sdk" -type f -path '*/staging_dir/host/bin/.apk.bin' -print -quit)"
