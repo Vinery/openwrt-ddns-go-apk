@@ -32,7 +32,7 @@ jobs:
           test -n "$APK_PRIVATE_KEY" || { echo "::error::Missing APK_PRIVATE_KEY repository secret"; exit 1; }
           test -n "$APK_PUBLIC_KEY" || { echo "::error::Missing APK_PUBLIC_KEY repository secret"; exit 1; }
 
-      - name: Download OpenWrt 25.12.7 SDK and extract host apk
+      - name: Download OpenWrt 25.12.6 SDK and extract host apk
         run: |
           set -eux
           sudo apt-get update
