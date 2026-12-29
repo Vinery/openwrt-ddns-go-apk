@@ -4,6 +4,9 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 on:
+  push:
+    paths:
+      - ".github/workflows/publish.yml"
   workflow_dispatch:
   schedule:
     # Check upstream package feeds daily at 03:17 UTC (11:17 Singapore time).
@@ -94,9 +97,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p site/packages
-          printf '%s\\n' "$APK_PRIVATE_KEY" > "$RUNNER_TEMP/apk-signing-key.pem"
+          printf '%s\n' "$APK_PRIVATE_KEY" > "$RUNNER_TEMP/apk-signing-key.pem"
           chmod 600 "$RUNNER_TEMP/apk-signing-key.pem"
-          printf '%s\\n' "$APK_PUBLIC_KEY" > site/public-key.pem
+          printf '%s\n' "$APK_PUBLIC_KEY" > site/public-key.pem
           openssl pkey -in "$RUNNER_TEMP/apk-signing-key.pem" -pubout -out "$RUNNER_TEMP/derived-public.pem"
           diff -u "$RUNNER_TEMP/derived-public.pem" site/public-key.pem
 
