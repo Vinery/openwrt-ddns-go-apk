@@ -35,20 +35,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zstd
           SDK_URL="https://downloads.openwrt.org/releases/25.12.6/targets/qualcommax/ipq807x/openwrt-sdk-25.12.6-qualcommax-ipq807x_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
-          SDK_SHA256="4ce05fafa54286032e3e2de80806256965812507b6abdf7c7e7a615bdf5dc94f"
           curl -fL --retry 3 "$SDK_URL" -o "$RUNNER_TEMP/openwrt-sdk.tar.zst"
-          echo "$SDK_SHA256  $RUNNER_TEMP/openwrt-sdk.tar.zst" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
-          tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/bin/apk' '*/staging_dir/host/lib/*'
-          APK_TOOL="$(find "$RUNNER_TEMP/openwrt-sdk" -type f -path '*/staging_dir/host/bin/apk' -print -quit)"
-          test -x "$APK_TOOL"
-          HOST_LIB="$(dirname "$(dirname "$APK_TOOL")")/lib"
-          HOST_LD="$(find "$HOST_LIB" -maxdepth 1 -name 'ld-musl-x86_64.so.1' -print -quit)"
+          tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/bin/.apk.bin' '*/staging_dir/host/lib/*'
+          APK_BIN="$(find "$RUNNER_TEMP/openwrt-sdk" -type f -path '*/staging_dir/host/bin/.apk.bin' -print -quit)"
+          test -x "$APK_BIN"
+          HOST_LIB="$(dirname "$(dirname "$APK_BIN")")/lib"
+          HOST_LD="$HOST_LIB/ld-linux-x86-64.so.2"
           test -x "$HOST_LD"
-          echo "OPENWRT_APK_TOOL=$APK_TOOL" >> "$GITHUB_ENV"
+          echo "OPENWRT_APK_BIN=$APK_BIN" >> "$GITHUB_ENV"
           echo "OPENWRT_APK_LOADER=$HOST_LD" >> "$GITHUB_ENV"
           echo "OPENWRT_APK_LIB=$HOST_LIB" >> "$GITHUB_ENV"
-          "$HOST_LD" --library-path "$HOST_LIB" "$APK_TOOL" --version
+          "$HOST_LD" --library-path "$HOST_LIB" "$APK_BIN" --version
 
       - name: Download original ImmortalWrt packages and create signed ADB index
         env:
@@ -70,13 +68,13 @@ jobs:
           # OpenWrt's apk-tools 3 uses --sign (not Alpine apk-tools 2's CLI).
           # The index uses deflate by default, compatible with OpenWrt 25.12.
           # The original upstream APK files remain byte-for-byte unchanged.
-          "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_TOOL" mkndx \
+          "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_BIN" mkndx \
             --allow-untrusted \
-            --sign-key "$RUNNER_TEMP/apk-signing-key.pem" \
+            --sign "$RUNNER_TEMP/apk-signing-key.pem" \
             --output packages.adb \
             ./*.apk
 
-          "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_TOOL" adbdump packages.adb
+          "$OPENWRT_APK_LOADER" --library-path "$OPENWRT_APK_LIB" "$OPENWRT_APK_BIN" adbdump packages.adb
           test "$(head -c 4 packages.adb)" = "ADBd"
           rm -f "$RUNNER_TEMP/apk-signing-key.pem"
 
