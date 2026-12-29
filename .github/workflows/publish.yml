@@ -34,15 +34,14 @@ jobs:
 
       - name: Download OpenWrt 25.12.6 SDK and extract host apk
         run: |
-          set -eux
+          set -euxo pipefail
           sudo apt-get update
           sudo apt-get install -y zstd
-          SDK_URL="https://downloads.openwrt.org/releases/25.12.6/targets/qualcommax/ipq807x/openwrt-sdk-25.12.6-qualcommax-ipq807x_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
           SDK_DIR="https://downloads.openwrt.org/releases/25.12.6/targets/qualcommax/ipq807x"
           SDK_FILE="openwrt-sdk-25.12.6-qualcommax-ipq807x_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
-          curl -fL --retry 3 "$SDK_DIR/$SDK_FILE" -o "$RUNNER_TEMP/openwrt-sdk.tar.zst"
+          curl -fL --retry 3 "$SDK_DIR/$SDK_FILE" -o "$RUNNER_TEMP/$SDK_FILE"
           curl -fL --retry 3 "$SDK_DIR/sha256sums" -o "$RUNNER_TEMP/sha256sums"
-          grep "  $SDK_FILE\$" "$RUNNER_TEMP/sha256sums" | sha256sum -c -
+          grep -F " *$SDK_FILE" "$RUNNER_TEMP/sha256sums" | (cd "$RUNNER_TEMP" && sha256sum -c -)
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
           tar --zstd -xf "$RUNNER_TEMP/openwrt-sdk.tar.zst" -C "$RUNNER_TEMP/openwrt-sdk" --wildcards '*/staging_dir/host/bin/.apk.bin' '*/staging_dir/host/lib/*'
           APK_BIN="$(find "$RUNNER_TEMP/openwrt-sdk" -type f -path '*/staging_dir/host/bin/.apk.bin' -print -quit)"
